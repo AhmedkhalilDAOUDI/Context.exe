@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#100b17">
+<title>Context.exe</title>
+<link rel="icon" type="image/svg+xml" href="art/icon.svg">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="src/bench.css">
+</head>
+<body>
+<main id="stage">
+  <canvas id="world" width="480" height="270" hidden></canvas>
+  <section id="title" aria-label="Title screen">
+    <div class="brand">
+      <h1 aria-label="Context.exe"><canvas id="logo"></canvas></h1>
+      <div class="jp" lang="ja"><i></i>コンテキスト<i></i></div>
+    </div>
+    <nav id="menu" aria-label="Main menu"></nav>
+    <small>© 2026 &nbsp; AHMED KHALIL DAOUDI</small>
+  </section>
+  <canvas id="rain"></canvas>
+  <section id="hud" hidden></section>
+  <div id="tools">
+    <button id="audio" aria-label="Toggle music" title="Music"></button>
+    <button id="full" aria-label="Toggle fullscreen" title="Fullscreen"><svg viewBox="0 0 20 20"><path d="M2 8V2H8M12 2H18V8M18 12V18H12M8 18H2V12"/></svg></button>
+  </div>
+  <div id="shade" hidden><section id="panel" role="dialog" aria-modal="true"></section></div>
+  <div id="toast" role="status" hidden></div>
+</main>
+<audio id="theme" preload="none" loop src="/theme.mp3"></audio>
+<script type="module" src="src/game.js"></script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+#shade:has(.bench){backdrop-filter:none;background:linear-gradient(135deg,#05091270,#090916bd)}
+#panel.bench{
+  width:min(1040px,95vw);padding:0;display:grid;grid-template-columns:44% minmax(0,1fr);
+  border-color:#866256;background:#191420fa;animation:bench-open .45s ease-out
+}
+.board{
+  position:sticky;top:0;align-self:start;padding:clamp(16px,2.2vw,32px);
+  background:linear-gradient(165deg,#261e2c,#131724);border-right:1px solid #4f404c;
+  box-shadow:inset 0 2px #ffffff0d
+}
+.board canvas{display:block;width:100%;margin:22px 0 16px;box-shadow:0 0 0 2px #080910,0 0 0 3px #574853,0 8px 14px #0a09174d}
+.bench-status{color:#ffca89;text-transform:uppercase;letter-spacing:.08em;font-size:.85rem;line-height:1.6}
+.bench-status:before{content:'';display:inline-block;width:7px;height:7px;margin-right:9px;background:currentColor;box-shadow:0 0 10px currentColor}
+.board:is([data-stage=fail],[data-stage=miss]) .bench-status{color:#ff7788}
+.board[data-stage=success] .bench-status{color:#95e0cb}
+.layer-meter{display:flex;gap:3px;margin:12px 0 8px}
+.layer-meter i{flex:1;height:8px;background:#403746}
+.layer-meter .lit{background:#72caba}
+.layer-meter .working{background:#f7b56d;animation:bench-pulse 1.6s ease-in-out infinite alternate}
+.board small{color:#d5bec1}
+.bench-console{align-self:center;padding:clamp(18px,2.5vw,34px)}
+.bench-page{animation:bench-change .25s ease-out}
+.bench-page .row:first-child{padding-top:0}
+.bench-page .row span:first-child{color:var(--glow)}
+.bench-page .question{font:clamp(19px,1.6vw,26px)/1.35 Georgia,serif;color:var(--paper);margin:18px 0;white-space:pre-wrap}
+.bench-help{font-size:.85rem}
+.bench-page .action{font-size:.92rem}
+.bench-page .action small{color:var(--glow)}
+@keyframes bench-open{from{opacity:0;transform:translateY(15px) scale(.95)}}
+@keyframes bench-change{from{opacity:.25;transform:translateY(5px)}}
+@keyframes bench-pulse{to{opacity:.42}}
+@media(max-width:760px),(max-height:540px){
+  #panel.bench{display:block;max-width:590px}
+  .board{position:static;display:grid;grid-template-columns:43% 1fr;column-gap:14px;align-items:center;padding:14px;border-right:none;border-bottom:1px solid #544152}
+  .board canvas{grid-row:1/5;grid-column:1;margin:0}
+  .board h2{font-size:clamp(17px,4.7vw,24px)}
+  .board small,.bench-status{font-size:clamp(10px,2.8vw,13px);letter-spacing:0}
+  .layer-meter{margin:4px 0;gap:2px}
+  .bench-page .question{margin:12px 0}
+  .bench-console{padding:16px}
+}
+@media(prefers-reduced-motion:reduce){#panel.bench,.bench-page,.layer-meter .working{animation:none}}
