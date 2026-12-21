@@ -90,7 +90,39 @@ function buffer(w,h){
   const el=document.createElement('canvas')
   el.width=w;el.height=h;return el
 }
-let city,cityDay
+let city,cityDay,lit,litKey
+
+const ramp=(n,a,b)=>Math.max(0,Math.min(1,(n-a)/(b-a)))
+// Strength of each kind of light, from 0 to 1, for a minute of the day.
+export function sky(time){
+  const tent=(a,b,c)=>Math.min(ramp(time,a,b),1-ramp(time,b,c))
+  return {
+    day:Math.min(ramp(time,360,570),1-ramp(time,960,1100)),
+    glow:Math.max(tent(330,410,520),tent(1000,1085,1200)),
+    night:Math.max(ramp(time,1170,1320),1-ramp(time,300,400))
+  }
+}
+// The paintings are all lit for evening. Tint them toward the current hour,
+// and drain color from the streets a little more every week.
+export function grade(ctx,w,h,time,day=1,strength=1){
+  const {day:sun,glow,night}=sky(time),late=Math.ceil(day/7)-1
+  const tint=(mode,color,alpha)=>{
+    if(alpha<=0)return
+    ctx.globalCompositeOperation=mode
+    ctx.globalAlpha=alpha*strength
+    ctx.fillStyle=color
+    ctx.fillRect(0,0,w,h)
+  }
+  ctx.save()
+  tint('color-dodge','#8c8c84',sun*.62)
+  tint('screen','#7d97a6',sun*.34)
+  tint('soft-light','#ff7f50',glow*.7)
+  tint('screen','#8a3d4c',glow*.26)
+  tint('multiply','#53598f',night*.42)
+  tint('saturation','#808080',late*.13)
+  tint('multiply','#70748c',late*.1)
+  ctx.restore()
+}
 
 function stripe(x,y,w){
   r(x,y-2,w,11,'#0e101b')
@@ -163,14 +195,23 @@ export function drawCity(ctx,day,time,t){
     for(const p of buildings)if(day>p.day)demolition(p)
     cityDay=day
   }
-  c=ctx;c.drawImage(city,0,0)
-  const sun=Math.max(0,Math.sin((time-360)*Math.PI/720))
-  if(sun>0)r(0,0,width,height,'rgba(255,210,169,'+sun*.12+')')
+  const key=day+':'+Math.floor(time/4)
+  if(litKey!==key){
+    lit??=buffer(width,height)
+    const brush=lit.getContext('2d')
+    brush.drawImage(city,0,0)
+    grade(brush,width,height,time,day)
+    litKey=key
+  }
+  c=ctx;c.drawImage(lit,0,0)
+  c.save()
+  c.globalAlpha=1-sky(time).day*.85
   for(const [x,y] of [[668,630],[702,638],[770,658],[1039,667],[570,747]]){
     glow(x,y,30+Math.sin(t*3+x)*6,'#ff932623')
   }
   if(day<=24)glow(238,469,100+Math.sin(t*2)*9,'#fb218418')
   if(day<=26)glow(1217,381,73+Math.sin(t*2)*6,'#fb21841c')
+  c.restore()
 }
 
 // Every atlas holds a pair of complete paintings. The floor number selects
@@ -197,7 +238,7 @@ function painting(name){
 // The first conversation shows the bedroom immediately after character creation.
 if(typeof Image!=='undefined')painting('home')
 
-export function drawRoom(ctx,id,floor,time,t){
+export function drawRoom(ctx,id,floor,time,t,day=1){
   const [name,panel]=roomArt[id][floor]
   const art=painting(name)
   if(!art.complete||!art.naturalWidth){
@@ -209,10 +250,11 @@ export function drawRoom(ctx,id,floor,time,t){
   ctx.imageSmoothingEnabled=true
   ctx.imageSmoothingQuality='high'
   ctx.drawImage(art,0,panel*h+2,w,h-4,0,0,480,270)
-  const daylight=Math.max(0,Math.sin((time-360)*Math.PI/720))
-  if(name!=='work'&&daylight>0){
-    ctx.fillStyle='rgba(255,210,170,'+daylight*.085+')'
-    ctx.fillRect(0,0,480,270)
+  // Open-air rooms take the full sky. Lamps soften it indoors, and the two
+  // workshops have no windows.
+  if(name!=='work'){
+    const outdoors=id==='roof'||id==='river'||id==='station'&&floor===0
+    grade(ctx,480,270,time,outdoors?day:1,outdoors?1:.45)
   }
   // Street light reaching the bedroom, just above the sill.
   if(id==='home'&&floor===1){

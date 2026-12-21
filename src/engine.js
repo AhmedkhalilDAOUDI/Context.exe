@@ -9,6 +9,10 @@ export const milestones = {
   archive:'Restore Jawad’s archive', job:'Finish a retrieval job', flower:'Buy a day from Hassan',
   confessed:'Have your feelings returned', care:'Help Sophia get ready'
 }
+export const results = {
+  lost:'The implant failed', kiss:'Healed without the chip', chip:'Chip installed together', dark:'Chip installed by force',
+  darkStay:'Sophia stayed', darkLeave:'Sophia left alone'
+}
 export const day = s => Math.floor(s.minutes / 1440) + 1
 export const time = s => Math.floor(s.minutes % 1440)
 export const week = s => Math.ceil(day(s) / 7)
@@ -20,7 +24,7 @@ export const clock = t => pad(Math.floor(t / 60) % 24) + ':' + pad(Math.floor(t 
 export const length = n => [Math.floor(n / 60) ? Math.floor(n / 60)+'h' : '',n%60 ? n%60+'m' : ''].filter(Boolean).join(' ')
 export const clamp = n => Math.max(0, Math.min(n, 100))
 export const log = (s,action) => s.history.push({day:day(s),time:clock(time(s)),action})
-export const event = (s,who,text,mood) => s.events.push({who,text,mood})
+export const event = (s,who,text,mood,picture) => s.events.push({who,text,mood,picture})
 export function fresh({name,advice,look,mode}) {
   const people = Object.fromEntries(names.map(key=>[key,{bond:0,suspicion:0,knows:false,stage:0}]))
   return {name,advice,look,mode,people,minutes:480,woke:480,deadline:21,cash:120,
@@ -29,6 +33,27 @@ export function fresh({name,advice,look,mode}) {
     sessions:0,progress:0,perfect:0,repairs:0,payouts:0,slots:0,quiz:null,job:null,
     cure:null,ending:null,confession:null,plan:null,helper:null}
 }
+// At 60 a neighbor starts helping in their own way.
+export const perks={
+  Niama:['Covers for your late sessions','If anyone asks about the light in your basement, you were with me. I’m a very good liar when it’s for her.','teasing'],
+  Jawad:['Old customers · +¥30 per job','I told my regulars you find things nobody else can. They’ll pay a little extra.','proud'],
+  Hatim:['Free groceries for supper','Stop buying rice. Tell me what the two of you are cooking and take it from my shelf.','warm'],
+  Laila:['Sits with Sophia on fading days','On the bad mornings I’ll sit with her until you come. We’ll have the window open. It helps.','quiet'],
+  Ayman:['Two more waking hours','You breathe like a man asleep on his feet. Do what I showed you. You’ll get two more hours out of a day.','proud'],
+  Hassan:['The iris costs ¥400','For you, four hundred. Don’t argue with a man holding scissors.','teasing'],
+  kid:['Your half of the jobs is ¥50','I do two at once now! Your half is ¥50. I made a chart.','proud']
+}
+export const helps=(s,who)=>s.people[who].bond>=60
+export function befriend(s){
+  if(s.phase!=='play'||s.cure)return
+  for(const [who,[,text,mood]] of Object.entries(perks)){
+    const p=s.people[who]
+    if(p.friend||!helps(s,who))continue
+    p.friend=true
+    event(s,who,text,mood)
+  }
+}
+export const bedtime=s=>s.woke+(helps(s,'Ayman')?1200:1080)
 export function bond(s,who,n) { s.people[who].bond=clamp(s.people[who].bond+n) }
 export function opening(s,choice) {
   if(s.phase!=='opening')return
@@ -82,6 +107,33 @@ export function suspect(s,who,n) {
 export function remember(s,item) {
   if(!s.memories.includes(item))s.memories.push(item)
 }
+// A cover story costs suspicion now and holds until the next morning.
+export function lie(s,who){
+  s.people[who].cover=day(s)*1440+480
+  suspect(s,who,10)
+}
+// After a refusal the chip is hers. Only she can bring it back.
+export function handOver(s){
+  s.flags.surrendered=day(s)
+  bond(s,'Sophia',5)
+  log(s,'Gave Sophia the chip to keep')
+}
+export const reconsiders=s=>!!s.flags.surrendered&&day(s)>s.flags.surrendered&&s.people.Sophia.bond>=65
+export function agree(s){
+  if(!reconsiders(s))return
+  s.flags.refused=false
+  s.flags.surrendered=null
+  s.flags.joined=true
+  log(s,'Sophia brought the chip back')
+}
+export function chooseNiama(s){
+  s.flags.niamaLove=true
+  if(!s.flags.confessed)return
+  s.flags.confessed=false
+  s.confession=null
+  bond(s,'Sophia',-10)
+  event(s,'Sophia','Niama told me before you did. I’m glad it’s her. Give me a few days before you ask me how I am.','hurt')
+}
 export function clearPlan(s) {
   if(!s.plan)return
   const who=s.plan
@@ -107,8 +159,9 @@ function nextDay(s,previous) {
   if(!s.cure&&d>6&&d%3===0&&s.dates.at(-1)?.day===previous)
     event(s,'Sophia','We did that yesterday? I thought that was the summer we were fourteen.','startled')
   if(s.flags.kid && d%2===0){
-    s.cash+=30
-    event(s,'kid','I took an easy search job. Your half is ¥30. I even checked the citations.','proud')
+    const half=helps(s,'kid')?50:30
+    s.cash+=half
+    event(s,'kid','I took an easy search job. Your half is ¥'+half+'. I even checked the citations.','proud')
   }
   if(d===20)event(s,'kid','I tried it. I told my friend how I feel. Remember what you told me? “'+s.advice+'”','shy')
   if(d===22)event(s,'','WEEK FOUR  /  The streets have started to sound empty. The station is still here.')
@@ -117,11 +170,11 @@ function nextDay(s,previous) {
 // Time is paused in menus. Actions pay their cost once, even across midnight.
 export function advance(s,n) {
   if(s.phase!=='play'||n<=0)return
-  const limit=s.woke+1080
+  const limit=bedtime(s)
   const end=Math.min(s.minutes+n,limit)
   moveClock(s,end)
   if(s.minutes>=limit && s.phase==='play'){
-    event(s,'','You’ve been up eighteen hours. You sleep for six at home.')
+    event(s,'','You can’t keep your eyes open. You sleep for six at home.')
     sleep(s,'home',360)
   }
 }
@@ -136,10 +189,11 @@ export function sleep(s,where,n=360){
   s.at=where;s.floor=1;s.inside=true;s.x=240;s.y=205
   if(where==='sophia'&&s.cure!=='lost'){
     const close=s.people.Sophia.bond>=60
-    bond(s,'Sophia',close?4:2)
+    if(s.flags.stayed!==day(s))bond(s,'Sophia',close?4:2)
+    s.flags.stayed=day(s)
     event(s,'Sophia',close?'The cat stole your pillow again. Come closer.':'There’s a blanket on the couch. It smells like the shop, I know.',close?'smile':'neutral')
   }
-  log(s,'Slept at '+where)
+  log(s,'Slept at '+(where==='home'?'home':'Sophia’s'))
   moveClock(s,s.minutes+Math.max(360,Math.min(n,1440)))
   s.woke=s.minutes
 }
@@ -151,8 +205,16 @@ export const untilMorning = s => {
 export function date(s,what,note){
   s.slots++
   s.dates.push({day:day(s),what,place:s.at})
-  if(s.plan==='Sophia')s.plan=null
+  if(s.plan==='Sophia'){
+    s.plan=null
+    if(s.minutes-s.planned>=60){
+      bond(s,'Sophia',3)
+      suspect(s,'Sophia',-10)
+      log(s,'Kept a promise to Sophia')
+    }
+  }
   bond(s,'Sophia',3)
+  suspect(s,'Sophia',-5)
   log(s,what+' · '+note)
   s.flags.outing=day(s)
   advance(s,120)
@@ -178,14 +240,15 @@ export function quizSet(s,bank,random=Math.random){
   return {ids:pick,index:0,misses:[],level,server:s.at==='station',cost:duration(s)}
 }
 export function finishQuiz(s){
+  const covered=who=>s.minutes<s.people[who].cover
   const q=s.quiz
   s.quiz=null
   s.flags.quizDay=day(s)
   if(q.server){
-    for(const who of names)suspect(s,who,15)
+    for(const who of names)if(!covered(who))suspect(s,who,15)
   }
-  if(time(s)>=1320||time(s)<480){
-    for(const who of ['Sophia','Niama','Ayman','kid'])suspect(s,who,5)
+  if((time(s)>=1320||time(s)<480)&&!s.helper&&!helps(s,'Niama')){
+    for(const who of ['Sophia','Niama','Ayman','kid'])if(!covered(who))suspect(s,who,5)
   }
   if(q.misses.length)s.flags.everWrong=true
   if(q.misses.length<3){
@@ -217,7 +280,7 @@ export function resolve(s,route){
   if(s.cure)return
   s.cure=route
   s.plan=null
-  log(s,'Outcome · '+route)
+  log(s,'Outcome · '+results[route])
   if(route==='lost'){
     event(s,'','The implant goes quiet at midnight. In the shop, the record keeps turning. There’s a small sound each time the needle finds the scratch.')
   }else if(route==='kiss'){

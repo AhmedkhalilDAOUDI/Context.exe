@@ -59,3 +59,13 @@ test('every floor and the bridge use a distinct full-width painting',async()=>{
   }
   assert.equal(paintings.size,20)
 })
+
+test('daylight, dusk and night follow the clock without a jump at midnight',async()=>{
+  const {sky}=await import('../src/city.js')
+  assert.deepEqual(sky(720),{day:1,glow:0,night:0})
+  assert.deepEqual(sky(1439),{day:0,glow:0,night:1})
+  assert.deepEqual(sky(0),{day:0,glow:0,night:1})
+  assert.equal(sky(1085).glow,1)
+  for(let t=1;t<1440;t++)for(const key of ['day','glow','night'])
+    assert.ok(Math.abs(sky(t)[key]-sky(t-1)[key])<.02,key+' '+t)
+})

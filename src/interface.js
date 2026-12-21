@@ -1,4 +1,4 @@
-import {frameFor,sceneMood} from './expressions.js'
+import {frameFor,sceneMood,listenerMood} from './expressions.js'
 export const $=sel=>document.querySelector(sel)
 export function el(tag,cls='',text='',parent=null){
   const item=document.createElement(tag)
@@ -36,9 +36,30 @@ export function button(parent,label,fn,note='',cls=''){
   b.onclick=fn
   return b
 }
-export function line(a,b){
-  const row=list('row')
+export function line(a,b,parent=panel){
+  const row=list('row',parent)
   el('span','',a,row);el('span','',b,row)
+}
+// One icon set for the whole interface, drawn on a 20 unit grid.
+const icons={
+  map:'M2 5l5-2 6 2 5-2v12l-5 2-6-2-5 2zM7 3v12M13 5v12',
+  journal:'M5 2h11v16H5zM3 6h4M3 10h4M3 14h4M10 6h3',
+  time:'M10 2a8 8 0 1 0 .01 0M10 6v4l3 2',
+  menu:'M3 5h14M3 10h14M3 15h14',
+  heart:'M10 17L3 10a4 4 0 0 1 7-5 4 4 0 0 1 7 5z',
+  chip:'M5 5h10v10H5zM8 2v3M12 2v3M8 15v3M12 15v3M2 8h3M2 12h3M15 8h3M15 12h3'
+}
+export function icon(name,parent){
+  const holder=el('span','icon-'+name,'',parent)
+  holder.setAttribute('aria-hidden','true')
+  holder.innerHTML='<svg viewBox="0 0 20 20"><path d="'+icons[name]+'"/></svg>'
+  return holder
+}
+export function meter(parent,value,max,cls=''){
+  const bar=el('i','meter '+cls,'',parent)
+  bar.setAttribute('aria-hidden','true')
+  bar.style.setProperty('--value',100*value/max+'%')
+  return bar
 }
 export function field(label,tag,limit,value=''){
   const l=el('label','',label,panel)
@@ -56,19 +77,20 @@ export function toast(text){
 // The original portraits store all five complexions. The additional poses
 // use one base palette, like the walking sprites, so only the skin ramp moves.
 const actingSheets=new Map()
-async function complexion(face,{sheet,col,row,tone}){
+async function complexion(face,{col,row,tone},sheet,cut){
   if(!actingSheets.has(sheet)){
     const art=new Image()
-    art.src='/art/'+sheet+'.png'
+    art.src=sheet
     actingSheets.set(sheet,art.decode().then(()=>art))
   }
   const image=await actingSheets.get(sheet)
   if(!face.isConnected)return
-  const w=image.width/4,h=image.height/4
+  // The full paintings have a seam between cells; the pixel sheets do not.
+  const w=image.width/4,h=image.height/4,seam=cut?0:2
   const canvas=el('canvas','complexion')
-  canvas.width=Math.floor(w)-4;canvas.height=Math.floor(h)-4
+  canvas.width=Math.floor(w)-2*seam;canvas.height=Math.floor(h)-2*seam
   const ctx=canvas.getContext('2d')
-  ctx.drawImage(image,-Math.round(col*w)-2,-Math.round(row*h)-2)
+  ctx.drawImage(image,-Math.round(col*w)-seam,-Math.round(row*h)-seam)
   const pixels=ctx.getImageData(0,0,canvas.width,canvas.height)
   const colors=pixels.data
   const [red,green,blue]=[[1.24,1.45,1.63],[1.11,1.18,1.24],[1,1,1],[.79,.74,.76],[.56,.52,.57]][tone]
@@ -83,25 +105,26 @@ async function complexion(face,{sheet,col,row,tone}){
   ctx.putImageData(pixels,0,0)
   face.append(canvas)
 }
-function paintFace(face,frame,name){
-  const {sheet,mood,col,row,rows,cols=4}=frame
+function paintFace(face,frame,name,cut=false){
+  const {mood,col,row,rows,cols=4}=frame
+  const sheet=cut?'/art/cut/'+frame.sheet+'.webp':'/art/'+frame.sheet+'.png'
   face.setAttribute('role','img')
   face.setAttribute('aria-label',name+' · '+mood)
   face.dataset.mood=mood
-  face.style.backgroundImage='url(/art/'+sheet+'.png)'
+  face.style.backgroundImage='url('+sheet+')'
   face.style.backgroundSize=cols*100+'% '+rows*100+'%'
   face.style.backgroundPosition=(col*100/(cols-1))+'% '+(row*100/(rows-1))+'%'
-  if(frame.tone!==undefined&&frame.tone!==2)complexion(face,frame)
+  if(frame.tone!==undefined&&frame.tone!==2)complexion(face,frame,sheet,cut)
   return face
 }
 export function playerFace(face,look,child=false,mood='quiet'){
   return paintFace(face,frameFor({look},child?'kid':'You',mood),child?'Little':'You')
 }
-export function portrait(parent,s,who,mood='neutral',cls='portrait'){
+const nameOf=(s,who)=>who==='kid'?'Little '+s.name:who==='You'?s.name:who==='cat'?'Sophia’s cat':who
+export function portrait(parent,s,who,mood='neutral',cls='portrait',cut=false){
   const frame=frameFor(s,who,mood)
   if(!frame)return null
-  const name=who==='kid'?'Little '+s.name:who==='You'?s.name:who==='cat'?'Sophia’s cat':who
-  return paintFace(el('div',cls,'',parent),frame,name)
+  return paintFace(el('div',cls,'',parent),frame,nameOf(s,who),cut)
 }
 export function speakerHeader(s,who,mood='neutral'){
   const header=panel.querySelector('header')
@@ -109,11 +132,37 @@ export function speakerHeader(s,who,mood='neutral'){
   face.setAttribute('aria-hidden','true')
   header.prepend(face)
 }
-export function scene(s,who,text,options,mood=sceneMood(s,who)){
+// Endings share the dialogue layout, with their own backdrop and cast.
+export function finale(s,title,{view,light,place,cast}){
+  modal('',null,'scene finale')
+  el('div','view '+view+' '+light,'',panel)
+  const group=list('cast '+light+(cast.length>2?' crowd':''),panel)
+  for(const [who,mood,cls] of cast)portrait(group,s,who,mood,'figure '+cls,true)
+  const box=list('dialogue',panel)
+  el('h2','nameplate',title,box)
+  const speech=el('div','speech','',box)
+  el('div','eyebrow',place,speech)
+  return speech
+}
+export function scene(s,who,text,options,mood=sceneMood(s,who),picture){
   modal('',null,'scene')
-  portrait(panel,s,who,mood)
-  const speech=el('div','speech','',panel)
-  el('h2','',who==='kid'?'Little '+s.name:who==='You'?s.name:who==='cat'?'Sophia’s cat':who||'Kirisame  ·  雨',speech)
+  // Two figures stand behind the text box: the other person on the left, the
+  // player on the right. Whoever is listening falls into shadow.
+  const alone=who==='You'
+  if(picture){
+    const view=el('div','picture','',panel)
+    view.style.backgroundImage='url(/art/scene-'+picture+'.webp)'
+    view.setAttribute('role','img')
+    view.setAttribute('aria-label',picture==='walk'?'Sophia looks back from under a red umbrella as a train passes.':'Sophia listens to a record with the cat asleep on her lap.')
+  }else if(who){
+    const cast=list('cast',panel)
+    if(!alone)portrait(cast,s,who,mood,'figure '+(who==='cat'||who==='kid'?who:''),true)
+    const you=portrait(cast,s,'You',alone?mood:listenerMood(mood),'figure you'+(alone?'':' listening'),true)
+    if(!alone)you.setAttribute('aria-hidden','true')
+  }
+  const box=list('dialogue'+(alone?' mine':''),panel)
+  el('h2','nameplate',nameOf(s,who)||'Kirisame',box)
+  const speech=el('div','speech','',box)
   const passage=para('',speech)
   passage.setAttribute('aria-label',text)
   const spoken=el('span','','',passage)

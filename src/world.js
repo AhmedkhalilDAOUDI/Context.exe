@@ -1,9 +1,9 @@
-import {places,buildings,plaza,flowers,walkable,drawCity,drawRoom,width,height,gone} from './city.js'
+import {places,buildings,plaza,flowers,walkable,drawCity,drawRoom,grade,width,height,gone} from './city.js'
 import {day,time,awake} from './engine.js'
 import {drawActor} from './actors.js'
 import {route} from './path.js'
 import {streetPeople,indoors} from './routines.js'
-import {$} from './interface.js'
+import {$,shade} from './interface.js'
 import {prefs} from './sound.js'
 export const sites=[...buildings,plaza,flowers]
 export const site=id=>sites.find(p=>p.id===id)||places.find(p=>p.id===id)
@@ -160,8 +160,9 @@ export function move(s,dt){
   return true
 }
 function label(text,x,y){
-  ctx.font='bold 17px Menlo,monospace'
+  ctx.font='600 17px "Avenir Next","Segoe UI",sans-serif'
   const w=ctx.measureText(text).width
+  x=bound(x,cameraX+w/2+16,cameraX+canvas.width-w/2-16)
   ctx.fillStyle='#110b19ee';ctx.fillRect(x-w/2-12,y-18,w+24,33)
   ctx.fillStyle='#ffebcd';ctx.textAlign='center';ctx.textBaseline='middle'
   ctx.fillText(text,x,y)
@@ -169,13 +170,14 @@ function label(text,x,y){
 export function draw(s,t,moving){
   const ratio=innerWidth/innerHeight
   const scale=s.inside?3:1
-  const w=s.inside?Math.round(bound(ratio*460,200,480))*scale:width
+  // Tall windows crop the block and follow the player instead of shrinking it.
+  const w=s.inside?Math.round(bound(ratio*460,200,480))*scale:Math.round(bound(ratio*height,600,width))
   const h=s.inside?270*scale:height
   if(w!==canvas.width||h!==canvas.height){canvas.width=w;canvas.height=h}
-  canvas.style.objectFit='contain'
+  canvas.style.objectFit=!shade.hidden&&$('#panel.scene')?'cover':'contain'
   canvas.classList.toggle('block',!s.inside)
   ctx.save()
-  cameraX=s.inside?Math.round(bound(s.x-w/(2*scale),0,480-w/scale)):0
+  cameraX=Math.round(bound(s.x-w/(2*scale),0,(s.inside?480:width)-w/scale))
   cameraY=0
   ctx.scale(scale,scale)
   ctx.translate(-cameraX,0)
@@ -198,20 +200,27 @@ export function draw(s,t,moving){
     }
   }else if(s.at==='plaza'){
     ctx.fillStyle='#151526';ctx.fillRect(0,0,480,270)
-    if(market.naturalWidth)ctx.drawImage(market,0,0,480,270)
+    if(market.naturalWidth){
+      ctx.drawImage(market,0,0,480,270)
+      grade(ctx,480,270,time(s),day(s),.8)
+    }
   }else{
     const bridge=s.phase==='opening'&&!s.morning&&!s.beat?.startsWith('rest')&&s.dates.some(a=>a.what==='Walk')
-    drawRoom(ctx,bridge?'river':s.at,bridge?0:s.floor,s.phase==='opening'&&!s.morning?1350:time(s),t)
+    drawRoom(ctx,bridge?'river':s.at,bridge?0:s.floor,s.phase==='opening'&&!s.morning?1350:time(s),t,day(s))
   }
-  const actors=people(s)
-  if(atWindow){
+  // Portraits stand in for the small figures during a conversation.
+  const talking=!shade.hidden&&!!$('.cast')
+  const actors=talking?[]:people(s)
+  if(atWindow&&!talking){
       ctx.save()
       ctx.beginPath();ctx.rect(197,25,97,77);ctx.clip()
       drawActor(ctx,'Sophia',s.look,238,119,0,t,false,53)
       ctx.fillStyle='#6379a421';ctx.fillRect(197,25,97,77)
       ctx.restore()
   }
-  if(together){
+  if(talking){
+    // Leave the room empty behind the portraits.
+  }else if(together){
     actors.push([s.morning?'Niama':'Sophia',216,180,2],['player',264,182,1])
   }else actors.push(['player',s.x,s.y,s.dir])
   for(const [who,x,y,dir=0,walking=false] of actors.sort((a,b)=>a[2]-b[2])){

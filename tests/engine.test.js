@@ -268,3 +268,125 @@ test('a hard route fits 34 dates and 200 correct answers with six hours of night
   assert.ok(!canKiss(s))
   assert.ok(s.events.some(e=>e.text.includes(profile.advice)))
 })
+
+test('every outcome has wording for the journal instead of its code name',async()=>{
+  const {results}=await import('../src/engine.js')
+  for(const route of ['lost','kiss','chip','dark','darkStay','darkLeave'])assert.match(results[route],/ /)
+})
+
+test('every ending has its own text and staging, matched to its title',async()=>{
+  const {endingFor}=await import('../src/endings.js')
+  const {frameFor}=await import('../src/expressions.js')
+  const {existsSync}=await import('node:fs')
+  const look={hair:0,skin:'#e2ac89'},cases=[
+    ['lost',{},'train',/without her/],['darkLeave',{},'train',/alone/],['darkStay',{},'home',/second chance/],
+    ['chip',{trio:true},'home',/Three keys/]]
+  for(const place of ['train','home'])cases.push(['chip',{niamaLove:true},place,/^Niama/],['kiss',{confessed:true},place,/kiss/],
+    ['chip',{confessed:true},place,/^Together/],['chip',{},place,/^Friends/])
+  const texts=new Set()
+  for(const [cure,flags,place,title] of cases){
+    const s={cure,flags,look,minutes:40320}
+    assert.match(outcome(s,place),title)
+    const ending=endingFor(s,place)
+    texts.add(ending.text)
+    for(const [who,mood] of ending.cast)assert.ok(existsSync(new URL('../art/cut/'+frameFor(s,who,mood).sheet+'.webp',import.meta.url)))
+  }
+  assert.equal(texts.size,12)
+})
+
+const E=await import('../src/engine.js')
+const Gifts=await import('../src/gifts.js')
+
+test('a kept promise pays once an hour has passed, and time together lowers suspicion',()=>{
+  const s=start()
+  s.people.Sophia.suspicion=50
+  s.plan='Sophia';s.planned=s.minutes
+  date(s,'Walk','Straight away')
+  assert.equal(s.people.Sophia.bond,11)
+  assert.equal(s.people.Sophia.suspicion,45)
+  s.plan='Sophia';s.planned=s.minutes
+  advance(s,60)
+  date(s,'Walk','As promised')
+  assert.equal(s.plan,null)
+  assert.equal(s.people.Sophia.bond,17)
+  assert.equal(s.people.Sophia.suspicion,30)
+})
+
+test('a lie covers one person until morning, and sleeping over pays once a day',()=>{
+  const s=start()
+  E.lie(s,'Hatim')
+  s.at='station';s.study[1]=['SQL']
+  s.quiz=quizSet(s,bank,()=>0)
+  finishQuiz(s)
+  assert.equal(s.people.Hatim.suspicion,10)
+  assert.equal(s.people.Laila.suspicion,15)
+  const t=start(),before=t.people.Sophia.bond
+  sleep(t,'sophia',360);sleep(t,'sophia',360)
+  assert.equal(day(t),1)
+  assert.equal(t.people.Sophia.bond,before+2)
+})
+
+test('neighbors help from bond 60 and announce it once',()=>{
+  const s=start()
+  s.events=[]
+  bond(s,'Ayman',59)
+  E.befriend(s)
+  assert.equal(E.bedtime(s)-s.woke,1080)
+  bond(s,'Ayman',1);bond(s,'Niama',60)
+  E.befriend(s);E.befriend(s)
+  assert.deepEqual(s.events.map(e=>e.who),['Niama','Ayman'])
+  assert.equal(E.bedtime(s)-s.woke,1200)
+  advance(s,1190)
+  assert.equal(s.woke,480)
+  s.quiz=quizSet(s,bank,()=>0)
+  finishQuiz(s)
+  assert.equal(s.people.Sophia.suspicion,0)
+})
+
+test('gifts respect money, the three day wait, favorites and requests',()=>{
+  const s=start()
+  s.cash=90
+  assert.ok(Gifts.buy(s,'Fresh ginger')&&Gifts.buy(s,'Fresh ginger'))
+  assert.ok(!Gifts.buy(s,'Fresh ginger'))
+  assert.equal(s.cash,10)
+  assert.equal(Gifts.give(s,'Hatim','Melon bread'),null)
+  assert.equal(Gifts.give(s,'Hatim','Fresh ginger').gain,10)
+  assert.equal(Gifts.give(s,'Hatim','Fresh ginger'),null)
+  s.minutes+=1440
+  assert.equal(Gifts.request(s).who,'Hatim')
+  assert.equal(Gifts.give(s,'Hatim','Fresh ginger').gain,16)
+  assert.equal(Gifts.request(s),null)
+  assert.deepEqual(Gifts.carried(s),[])
+})
+
+test('every request can be met: the person is in town on one of its days',async()=>{
+  const {streetPeople}=await import('../src/routines.js')
+  for(let d=2;d<=27;d+=2){
+    const s=start();s.minutes=(d-1)*1440+1140
+    const {who,until}=Gifts.request(s)
+    assert.equal(until,d+1)
+    assert.ok([0,1440].some(n=>streetPeople({...s,minutes:s.minutes+n}).some(([name])=>name===who)),who+' '+d)
+  }
+})
+
+test('Sophia can change her mind only after keeping the chip overnight at bond 65',()=>{
+  const s=start()
+  suspect(s,'Sophia',100)
+  assert.ok(s.flags.refused)
+  E.handOver(s)
+  bond(s,'Sophia',60)
+  E.agree(s)
+  assert.ok(s.flags.refused)
+  sleep(s,'home',untilMorning(s))
+  E.agree(s)
+  assert.ok(!s.flags.refused&&s.flags.joined&&!s.flags.surrendered)
+})
+
+test('choosing Niama ends a romance with Sophia',()=>{
+  const s=start()
+  bond(s,'Sophia',80)
+  confess(s,'I love you.')
+  assert.ok(s.flags.confessed)
+  E.chooseNiama(s)
+  assert.ok(s.flags.niamaLove&&!s.flags.confessed&&!s.confession)
+})

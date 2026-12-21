@@ -49,6 +49,20 @@ export function replyMood(s,who,text){
   return cues.find(([,pattern])=>pattern.test(text))?.[0]||sceneMood(s,who)
 }
 
+// The player's face while someone else is talking.
+const listening={smile:'warm',warm:'warm',hurt:'worried',firm:'quiet',startled:'worried',shy:'shy',
+  teasing:'warm',worried:'worried',tired:'worried',proud:'warm',angry:'hurt',relieved:'relieved',
+  doubtful:'doubtful',hopeful:'hopeful'}
+export const listenerMood=mood=>listening[mood]||'quiet'
+
+// Full illustrations for a shared activity. Both show long hair and the
+// sweater, and the walk is at night, so they only appear when that is true.
+export function pictureFor(s,what){
+  if(s.flags.changed===day(s))return
+  if(what==='Music')return 'music'
+  if(what==='Walk'&&s.minutes%1440>=1080)return 'walk'
+}
+
 export function frameFor(s,who,mood='neutral'){
   if(mood!=='smile'&&!moods.includes(mood))mood='neutral'
   if(who==='cat'){

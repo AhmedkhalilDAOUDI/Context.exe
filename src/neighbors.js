@@ -1,4 +1,5 @@
-import {bad, bond, catchChip, day, event, length, log, remember, suspect} from './engine.js'
+import {bad, bond, catchChip, chooseNiama, day, event, helps, length, lie, log, perks, remember, suspect} from './engine.js'
+import {canGive, carried, give, request} from './gifts.js'
 import {sceneMood} from './expressions.js'
 import {button, line, list, modal, para, scene, speakerHeader} from './interface.js'
 
@@ -9,6 +10,9 @@ export function neighbor(s, who, {back, chat, spend, play}) {
   modal(name, back)
   speakerHeader(s,who,sceneMood(s,who))
   line('Bond ' + p.bond + ' / 100', p.knows ? 'Knows about the chip' : 'Suspicion ' + p.suspicion + ' / 100')
+  if (perks[who]) line(helps(s,who)?'Helping you':'At bond 60',perks[who][0])
+  const wanted = request(s)
+  if (wanted?.who===who) para('Hoping for '+wanted.item.toLowerCase()+' by the end of day '+wanted.until+'. The night market sells it.')
   const say = (text,mood='warm') => event(s,who,text,mood)
   const options = list()
   function interact(label, minutes, gain, result, note='', enabled=true) {
@@ -16,6 +20,7 @@ export function neighbor(s, who, {back, chat, spend, play}) {
       if (s.plan===who) s.plan=null
       log(s,name+' · '+label)
       bond(s,who,gain)
+      if (gain>0) suspect(s,who,-5)
       result()
     }) : null,[length(minutes),note].filter(Boolean).join(' · '))
   }
@@ -26,6 +31,7 @@ export function neighbor(s, who, {back, chat, spend, play}) {
           if (s.plan===who) s.plan=null
           log(s,name+' · '+reply)
           bond(s,who,gain)
+          suspect(s,who,-5)
           if(advanceStory) p.stage++
           apply?.()
           say(response,replies[i])
@@ -58,7 +64,7 @@ export function neighbor(s, who, {back, chat, spend, play}) {
     ],{ask:'teasing',replies:['firm','teasing']})
     if (f.photo && !f.niamaLove && !f.niamaFriends && !f.trio && (!after || s.cure==='chip')) {
       story('Ask about the photograph','I cut the others out of the frame. I loved you. I thought if I stepped aside it would go away. It didn’t.',[
-        ['I want a life with you, Niama.', 'Then walk me home in daylight. And let’s tell Sophia together. She deserves to hear it from us.',25,()=>{f.niamaLove=true}],
+        ['I want a life with you, Niama.', 'Then walk me home in daylight. And let’s tell Sophia together. She deserves to hear it from us.',25,()=>chooseNiama(s)],
         ['I want us to stay friends.', 'Let me be sad about that for a little while. Then you can buy me breakfast.',8,()=>{f.niamaFriends=true}]
       ],{advanceStory:false,ask:'shy',replies:['hopeful','hurt']})
     }
@@ -153,15 +159,15 @@ export function neighbor(s, who, {back, chat, spend, play}) {
   }
 
   if (who==='Hassan') {
-    const available=!after && d%2===0 && f.flowerDay!==d && s.deadline<25
-    const note=after?'The deadline has passed':s.deadline>=25?'Day 25 is the limit':d%2?'Even days only':f.flowerDay===d?'One per visit':'¥500 · Deadline moves to day '+(s.deadline+1)
+    const available=!after && d%2===0 && f.flowerDay!==d && s.deadline<25, cost=helps(s,who)?400:500
+    const note=after?'The deadline has passed':s.deadline>=25?'Day 25 is the limit':d%2?'Even days only':f.flowerDay===d?'One per visit':'¥'+cost+' · Deadline moves to day '+(s.deadline+1)
     interact('Buy a night-blooming iris',15,10,()=>{
-      s.cash-=500
+      s.cash-=cost
       s.deadline++
       f.flower=true
       f.flowerDay=d
       say('Keep the stem under water when you cut it. You have until the end of day '+s.deadline+'. The demolition crews will keep their own schedule.','hopeful')
-    },note,available && s.cash>=500)
+    },note,available && s.cash>=cost)
     if (!p.stage) story('Help tie the paper around the stems','My daughter says I should sell plastic flowers. No waste. No dawn trip to the wholesale market.',[
       ['What would you do with your mornings?', 'Sleep in, I suppose. I’d miss hearing the birds try to sing over the first train.',14],
       ['Can we plant the leftovers?', 'I keep the bulbs in my cap. Here, feel the weight of next April.',16]
@@ -187,7 +193,15 @@ export function neighbor(s, who, {back, chat, spend, play}) {
   if (!after && !p.knows && p.lastLie!==d) interact('“It’s just freelance work.”',15,0,()=>{
     p.lastLie=d
     say('You keep saying that.',p.suspicion>=50?'angry':'doubtful')
-    suspect(s,who,10)
-  },'Lie · +10 suspicion')
+    lie(s,who)
+  },'Lie · +10 suspicion · Covers tonight')
+  gifts(s,who,options,spend)
   button(options,'Talk to '+name,()=>chat(who))
+}
+
+export function gifts(s,who,options,spend){
+  for(const item of carried(s))button(options,'Give '+item.toLowerCase(),canGive(s,who,item)?()=>spend(10,()=>{
+    const gift=give(s,who,item)
+    event(s,who,gift.text+'  +'+gift.gain+' bond',gift.favorite?'relieved':'warm')
+  }):null,canGive(s,who,item)?'10m':'One gift every three days')
 }

@@ -17,6 +17,16 @@ Click or tap a person to approach them. The player follows a moving neighbor unt
 
 In the journal, **People** opens the portrait gallery. Select any of the ten characters to inspect all fifteen expressions. **Today → Take a moment** shows the player's reaction to recent events. **Side trips** lists the five story locations outside the square. The listed date is the last day a building is open. Menus and conversations pause the clock. Adjust dialogue pace and music volume under **Settings**.
 
+## People and favors
+
+- **Friends:** at bond 60, each neighbor starts helping in their own way. The journal's **People** tab shows who is helping.
+- **Gifts:** Kumo 24 (through day 5) and the night market (after 18:00) sell small gifts for ¥40. Everyone has a favorite. One gift every three days each.
+- **Requests:** from day 2, a neighbor hopes for something new every second day. **Journal → Today** shows who, what and by when.
+- **Promises:** meet Sophia at least an hour after promising and before 22:00 for extra bond. Missing it costs bond and trust.
+- **Suspicion:** time together, gifts and kept promises lower it. A lie raises it by 10 but covers that person until the next morning.
+- **Fading days:** a memory you have collected helps Sophia recognize you sooner.
+- **A refusal:** give Sophia the chip to keep and rebuild the bond to 65. She can then choose to bring it back.
+
 ## The first layer
 
 1. Buy the ¥100 memory board from **Journal → Side trips → Kumo 24** through day 5. Later, you can order a replacement at the workbench for ¥250.

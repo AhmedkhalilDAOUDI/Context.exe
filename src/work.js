@@ -2,7 +2,7 @@ import {animateBench,benchState} from './bench.js'
 import {benchSound} from './sound.js'
 import {bank} from './bank.js'
 import {contracts,pay} from './contracts.js'
-import {advance,finishQuiz,length,log,quizSet} from './engine.js'
+import {advance,finishQuiz,helps,length,log,quizSet} from './engine.js'
 import {button,el,line,list,modal,panel,para,sub} from './interface.js'
 
 const questions = new Map(bank.map(q=>[q.id,q]))
@@ -137,7 +137,7 @@ export function runJob(s,save,done){
   const sources=evidence[c.client]
   function submit(){
     const unsupported=c.lines.flatMap((_,i)=>sources[i]?.every(j=>picks.includes(j))?[]:[i])
-    const income=pay({...c,unsupported},picks,flags)
+    const income=pay({...c,unsupported},picks,flags)+(helps(s,'Jawad')?30:0)
     s.cash+=income
     s.flags.job=true
     s.payouts++

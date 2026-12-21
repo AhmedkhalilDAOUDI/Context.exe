@@ -1,18 +1,21 @@
 import {localChat} from './conversation.js'
 import {reflection,catMoment} from './moments.js'
-import {moods,sceneMood,replyMood} from './expressions.js'
+import {moods,pictureFor,sceneMood,replyMood} from './expressions.js'
 import {prologue} from './prologue.js'
 import * as G from './engine.js'
 import {names,day,time,week,clock,length,advance,event,bond,log,remember,awake,slots,bad} from './engine.js'
 import {places,cityReady,drawCity,width,height,walkable} from './city.js'
 import {skins,outfits,hairStyles,drawActor} from './actors.js'
-import {$,el,shade,panel,modal,dismiss,menuKey,button,line,scene,list,para,sub,field,toast,titleMenu,playerFace,portrait,speakerHeader} from './interface.js'
+import {$,el,shade,panel,modal,dismiss,menuKey,button,line,scene,finale,list,para,sub,field,toast,titleMenu,icon,meter,playerFace,portrait,speakerHeader} from './interface.js'
 import {prefs,savePrefs,tape,toggleSound} from './sound.js'
 import {sites,keys,site,open,near,move,draw,weather,enter,leave,people,tap,stopWalking,hoverAt} from './world.js'
-import {neighbor} from './neighbors.js'
+import {neighbor,gifts} from './neighbors.js'
+import {items,price,buy,request as wish} from './gifts.js'
 import {runJob,runQuiz} from './work.js'
 import {mini} from './minis.js'
 import {bank} from './bank.js'
+import {calendar} from './calendar.js'
+import {endingFor} from './endings.js'
 
 const saveKey='context-save-1'
 let s=null, live=false, lastFrame=0, lastSave=0, hudKey='', appearance=null
@@ -98,7 +101,7 @@ function create(){
   hairStyles.forEach((name,i)=>select.add(new Option(name,i)))
   select.onchange=()=>{appearance.hair=Number(select.value);playerFace(portrait,appearance)}
   for(const [key,colors] of [['skin',skins],['outfit',outfits]]){
-    el('label','',key,choices)
+    el('label','',key[0].toUpperCase()+key.slice(1),choices)
     const row=el('div','','',choices)
     colors.forEach((c,i)=>{
       const b=el('button','swatch'+(appearance[key]===c?' on':''),'',row)
@@ -161,11 +164,12 @@ function done(){
   stopWalking();dismiss()
   if(s.inside&&(!open(s.at,day(s))||s.at==='station'&&day(s)>24&&s.floor>0))leave(s)
   if(!awake(s))s.flags.together=false
+  G.befriend(s)
   hudKey='';showHud();save()
   if(s.phase==='opening')return prologue(s,save,done)
   if(s.events.length){
     const item=s.events[0]
-    return scene(s,item.who,item.text,[['Continue',()=>{s.events.shift();done()}]],item.mood)
+    return scene(s,item.who,item.text,[['Continue',()=>{s.events.shift();done()}]],item.mood,item.picture)
   }
   if(s.phase==='reckoning')return reckoning()
   if(s.phase==='final')return finalChoice()
@@ -190,7 +194,8 @@ function showHud(){
     section('status')
     const nav=section('nav')
     for(const [label,fn] of [['Map',map],['Journal',()=>journal()],['Time',rest],['Menu',settings]]){
-      const b=el('button','',label,nav);b.onclick=fn
+      const b=el('button','','',nav);b.onclick=fn
+      icon(label.toLowerCase(),b);el('span','',label,b)
     }
     section('side')
     const b=el('button','','',section('spot'));b.onclick=interact
@@ -203,11 +208,18 @@ function showHud(){
   }
   const bar=$('#status')
   bar.replaceChildren()
-  el('strong','','DAY '+G.pad(Math.min(28,day(s))),bar)
+  el('strong','','Day '+Math.min(28,day(s)),bar)
   el('span','',clock(time(s)),bar)
   el('span','','¥'+s.cash,bar)
-  if(prefs.meter)el('span','heart','♥ '+s.people.Sophia.bond,bar)
-  el('span','','Chip '+s.progress+'/20',bar)
+  const gauge=(name,label,value,max)=>{
+    const box=el('span','gauge '+name,'',bar)
+    box.setAttribute('role','img')
+    box.setAttribute('aria-label',label+' '+value+' of '+max)
+    box.title=label
+    icon(name,box);meter(box,value,max);box.append(String(value))
+  }
+  if(prefs.meter)gauge('heart','Bond with Sophia',s.people.Sophia.bond,100)
+  gauge('chip','Chip layers',s.progress,20)
   $('#side').textContent=s.cure?'Kirisame · '+roomName():!awake(s)?'Sophia sleeps until 08:00':'Sophia · '+(slots(s)-s.slots)+' plans left'
   const b=$('#spot button')
   b.replaceChildren()
@@ -238,7 +250,7 @@ function map(){
   const grid=list('grid')
   for(const [i,p] of sites.entries()){
     const note=!open(p.id,day(s))?'Gone':p.id==='station'&&day(s)>24?'Platform only':p.day?'Day '+G.pad(p.day):p.id==='flowers'?'Even days':'Open'
-    button(grid,(i+1)+'  '+p.name,open(p.id,day(s))?()=>travel(p):null,note,s.at===p.id?'on':'')
+    button(grid,(i+1)+'  '+p.name,open(p.id,day(s))?()=>travel(p):null,note,'notice'+(s.at===p.id?' on':''))
   }
 }
 function travel(p){
@@ -286,7 +298,7 @@ function interact(target){
   done();if(shade.hidden)actions()
 }
 function enough(n){
-  if(s.minutes+n>s.woke+1080){toast('You need six hours of sleep first. Open Time to rest.');return false}
+  if(s.minutes+n>G.bedtime(s)){toast('You need six hours of sleep first. Open Time to rest.');return false}
   if(s.minutes+n>40320){toast('The last train is about to leave.');return false}
   return true
 }
@@ -307,7 +319,7 @@ function talk(who){
 }
 function rest(){
   modal('Time  ·  '+clock(time(s)),done)
-  para('You can stay awake for '+length(Math.ceil(s.woke+1080-s.minutes))+' more. After eighteen hours awake, you’ll sleep for six hours at home.')
+  para('You can stay awake for '+length(Math.ceil(G.bedtime(s)-s.minutes))+' more. After that you’ll sleep for six hours at home.')
   const box=list()
   for(const n of [30,60,180]){
     button(box,'Wait '+length(n),()=>spend(n),'→ '+clock(time(s)+n))
@@ -324,22 +336,28 @@ function rest(){
   }
 }
 function journal(tab='Today'){
-  modal('Journal  ·  Day '+Math.min(day(s),28),done)
+  modal('Day '+Math.min(day(s),28),done,'journal')
   const row=list('tabs')
   for(const label of ['Today','Side trips','People','Memories','Milestones','Log']){
     const b=el('button','tab'+(tab===label?' on':''),label,row)
     b.onclick=()=>journal(label)
   }
   if(tab==='Today'){
+    calendar(s,places)
     if(day(s)<=3&&!s.flags.clinic)para('The clinic goes first. Pick up Sophia’s records before the end of day 3. All trips beyond the square are in Side trips.')
     if(!s.flags.parts)para(day(s)<=5?'Kumo 24 has a memory board for ¥100. Fit it and train one layer a day in your basement.':'Order a replacement board at your basement workbench.')
-    line('Implant',s.cure?'Resolved · '+s.cure:'See Sophia by 22:00 on day '+s.deadline)
+    line('Implant',s.cure?G.results[s.cure]:'See Sophia by 22:00 on day '+s.deadline)
     line('Chip layers',s.progress+' / 20')
+    meter(panel,s.progress,20,'chip')
     line('Time for a session',length(G.duration(s)))
     line('Weekly study',s.study[week(s)]?.join(', ')||'Unprepared · harder quiz')
     line('Sophia’s day',!awake(s)?'Away':bad(s)?'Fading':'Clear')
     line('Activities left',String(slots(s)-s.slots))
     if(s.plan)line('Meet before 22:00',s.plan)
+    const r=wish(s)
+    if(r)line((r.who==='kid'?'Little '+s.name:r.who)+' would love '+r.item.toLowerCase(),'By day '+r.until+' · +16 bond')
+    const bag=items.filter(i=>s.bag?.[i])
+    if(bag.length)line('In your bag',bag.map(i=>i+(s.bag[i]>1?' ×'+s.bag[i]:'')).join(', '))
     const next=places.find(p=>p.day>=day(s))
     if(next)line('Next demolition',next.name+' · day '+next.day)
     const box=list()
@@ -358,7 +376,7 @@ function journal(tab='Today'){
     para('These places are beyond the square. Each trip takes ten minutes. Visit before the end of the day on the notice.')
     const box=list()
     for(const p of places.filter(p=>!p.site)){
-      button(box,p.name,open(p.id,day(s))?()=>travel(p):null,open(p.id,day(s))?'Day '+p.day:'Gone')
+      button(box,p.name,open(p.id,day(s))?()=>travel(p):null,open(p.id,day(s))?'Day '+p.day:'Gone','notice')
     }
   }else if(tab==='People'){
     const album=list('album')
@@ -370,7 +388,10 @@ function journal(tab='Today'){
       portrait(tile,s,who,who==='cat'?catMoment(s)[0]:who==='You'?reflection(s)[0]:sceneMood(s,who),'headshot').setAttribute('aria-hidden','true')
       const label=el('span','',name,tile)
       el('small','',info,label)
+      if(G.perks[who]&&G.helps(s,who))el('small','',G.perks[who][0],label)
+      if(p&&(prefs.meter||who!=='Sophia'))meter(label,p.bond,100)
     }
+    para('At bond 60 a neighbor starts helping you. Time together lowers suspicion.')
     para('Sophia sleeps from 22:00 to 08:00. Hassan visits on even days. After the gym closes, find Niama and Ayman at the night market after 18:00.')
   }else if(tab==='Memories'){
     para('The model can only recall what you collect. Training freezes when the chip is installed.')
@@ -384,7 +405,7 @@ function journal(tab='Today'){
 }
 function portraits(who,name){
   const back=()=>journal('People')
-  modal(name,back,'wide')
+  modal(name,back,'wide journal')
   const featured=list('featured')
   const frames=list('frames')
   const select=mood=>{
@@ -446,6 +467,7 @@ function actions(){
     s.cash-=100;f.parts=true;log(s,'Fitted the memory board')
     event(s,'You','The pins are bent. Ten minutes with a pair of tweezers and the board is ready to train.','warm')
   }):null,'¥100 · 10m')
+  if(id==='shop'||id==='plaza')add('Buy a small gift',id==='plaza'&&time(s)<1080?null:stall,id==='plaza'&&time(s)<1080?'Opens 18:00':'¥'+price)
   if(id==='niama')find('Look at the photo by her suitcase','photo',15,'In the photo, you’re asleep on the train. On the back, in Niama’s handwriting, “The one I never told.”','','Niama’s photograph')
   if(id==='books'&&floor===1&&!f.letter){
     add('Write a letter with Laila',()=>{
@@ -463,9 +485,9 @@ function actions(){
     const rig=id==='station'
     para(rig?'Two layers per quiz. The access logs raise everyone’s suspicion by 15. Skipping a layer this way closes the perfect ending.':'Train the memory model. One quiz each day. Three wrong answers erase the day’s layer.')
     if(!s.cure)para('Leave time to see Sophia before 22:00 on day '+s.deadline+'. On a bad day she’ll need an extra half hour to remember you.')
-    if(!f.parts&&d>5)add('Order a replacement board',s.cash>=250?()=>spend(30,()=>{s.cash-=250;f.parts=true}):null,'¥250 · 30m')
+    if(!f.parts&&d>5&&!s.cure)add('Order a replacement board',s.cash>=250?()=>spend(30,()=>{s.cash-=250;f.parts=true}):null,'¥250 · 30m')
     if(!s.cure&&s.progress<20){
-      const blocked=!f.parts?'Find a memory board':f.quizDay===d?'Try tomorrow':null
+      const blocked=f.surrendered?'Sophia has the chip':!f.parts?'Find a memory board':f.quizDay===d?'Try tomorrow':null
       add('Train layer '+(s.progress+1),blocked?null:()=>{if(enough(G.duration(s)))runQuiz(s,save,done)},blocked||length(G.duration(s))+' · '+(s.study[week(s)]?s.mode:s.mode==='easy'?'hard':'expert'),'primary')
     }else if(s.progress===20)para('The chip is ready. Meet Sophia while she’s awake to decide what to do.')
   }
@@ -497,24 +519,44 @@ function actions(){
   if(trip&&open(trip.id,d))add('Visit '+trip.name,()=>travel(trip),'10m · until day '+trip.day)
   add('Back to the street',()=>{leave(s);done()},'Exit')
 }
+function stall(){
+  modal('Small gifts',actions)
+  para('Everyone in Kirisame has a favorite. One gift every three days is plenty.')
+  line('Your money','¥'+s.cash)
+  const box=list()
+  for(const item of items)button(box,item,s.cash>=price?()=>{buy(s,item);save();stall()}:null,'¥'+price+(s.bag?.[item]?' · You have '+s.bag[item]:''))
+  button(list(),'Back',actions)
+}
 function sophia(){
   const f=s.flags,d=day(s),p=s.people.Sophia,id=s.at
+  const wait=G.helps(s,'Laila')?10:30
   if(bad(s)&&f.recognized!==d){
     return scene(s,'Sophia','I’m sorry. I know the sound of your shoes on the stairs. Could you tell me your name again?',[
-      ['Sit with her and start from the window',()=>spend(30,()=>{
+      ...(s.memories.length?[['Tell her about '+s.memories[d%s.memories.length],()=>spend(Math.min(wait,20),()=>{
+        f.recognized=d;bond(s,'Sophia',3);G.suspect(s,'Sophia',-5);log(s,'Shared a memory with Sophia')
+        event(s,'Sophia','Wait. Don’t finish it. I know how that one ends. Hello, '+s.name+'.','relieved')
+      }),length(Math.min(wait,20))+' · +3 bond']]:[]),
+      ['Sit with her and start from the window',()=>spend(wait,()=>{
         f.recognized=d;bond(s,'Sophia',1)
         event(s,'Sophia',s.name+'. You used to turn the latch twice. That’s how I knew it was safe.','relieved')
-      }),'30m'],['Give her space',actions]],'worried')
+      }),length(wait)],['Give her space',actions]],'worried')
   }
   f.together=true
-  modal('Sophia',actions)
+  modal('Sophia',actions,'location')
   speakerHeader(s,'Sophia',sceneMood(s,'Sophia'))
   line('Activities left',String(slots(s)-s.slots)+' / '+slots(s))
   if(prefs.meter)line('Bond',p.bond+' / 100')
   if(d>7&&!s.cure)para(bad(s)?'She keeps checking the day on her ticket.':'“Are we late for class?” She smiles when she catches herself.')
   const box=list()
   const add=(label,fn,note='',cls='')=>button(box,label,fn,note,cls)
-  if(s.progress===20&&!s.cure){
+  if(f.refused&&!s.cure){
+    if(!f.surrendered)add('Give her the chip to keep',()=>scene(s,'Sophia','You’re just handing it to me? What if I never give it back?',[
+      ['Then it stays yours.',()=>spend(15,()=>{G.handOver(s);event(s,'Sophia','Okay. I’m putting it in the till, under the big notes. Don’t ask me about it today.','quiet')})],['Not yet',done]],'startled'),'Training stops until she agrees')
+    else if(G.reconsiders(s))add('Ask what she wants to do',()=>scene(s,'Sophia','I took it out last night. You left blank spaces in it. For me? I want to fill those in myself. Then I’ll decide when we switch it on.',[
+      ['We’ll do it your way.',()=>{G.agree(s);event(s,'Sophia','Bring a second chair down to that basement. And a better lamp.','hopeful');done()}],['Take more time',done]],'hopeful'),'She has the chip','primary')
+    else para('Sophia is keeping the chip. She may bring it up after a night’s sleep, once your bond reaches 65.')
+  }
+  if(s.progress===20&&!s.cure&&!f.surrendered){
     if(G.canKiss(s))add('Ask her for a kiss',()=>scene(s,'Sophia','I was wondering when you’d ask. Come here.',[['Kiss her',()=>{G.resolve(s,'kiss');done()}],['Hold her hand instead',done]],'smile'),'Leave the chip hidden','primary')
     if(!p.knows)add('Show her the finished chip',()=>{G.catchChip(s,'Sophia');done()})
     else if(f.refused)add('Override her refusal',()=>{
@@ -544,22 +586,26 @@ function sophia(){
   function comfort(n,t){
     spend(15,()=>{f.chatDay=d;bond(s,'Sophia',n);log(s,'Talked about forgetting · '+n);event(s,'Sophia',t,n<0?'doubtful':n===6?'shy':'teasing')})
   }
-  if(!s.plan&&s.slots<slots(s)&&time(s)<=1200)add('Promise to meet today',()=>{s.plan='Sophia';log(s,'Made a plan with Sophia');done()},'Activity before 22:00')
-  if(!p.knows&&!s.cure&&f.lied!==d)add('“I’m just working late.”',()=>spend(10,()=>{f.lied=d;G.suspect(s,'Sophia',10);log(s,'Lied to Sophia');if(!p.knows)event(s,'Sophia','Then why did you close the door when you heard me on the stairs?',p.suspicion>=50?'angry':'doubtful')}),'Lie · +10 suspicion')
+  if(!s.plan&&!s.cure&&f.promised!==d&&s.slots<slots(s)&&time(s)<=1140)add('Promise to meet today',()=>{s.plan='Sophia';s.planned=s.minutes;f.promised=d;log(s,'Made a plan with Sophia');done()},'In an hour or more, before 22:00 · +3 bond')
+  if(!p.knows&&!s.cure&&f.lied!==d)add('“I’m just working late.”',()=>spend(10,()=>{f.lied=d;G.lie(s,'Sophia');log(s,'Lied to Sophia');if(!p.knows)event(s,'Sophia','Then why did you close the door when you heard me on the stairs?',p.suspicion>=50?'angry':'doubtful')}),'Lie · +10 suspicion · Covers tonight')
+  gifts(s,'Sophia',box,spend)
   add('Talk in your own words',()=>chat('Sophia'))
-  if(['school','childhood','home','plaza','roof','sophia','station'].includes(id)&&s.confession!=='together'&&!s.cure){
-    add('Confess your feelings',()=>chat('Sophia',true),f.letter?'With your letter':roomName())
+  if(['school','childhood','home','plaza','roof','sophia','station'].includes(id)&&s.confession!=='together'&&!s.cure&&!f.niamaLove){
+    add('Confess your feelings',f.confessDay===d?null:()=>{if(enough(30))chat('Sophia',true)},f.confessDay===d?'Give her until tomorrow':'30m · '+(f.letter?'With your letter':roomName()))
   }
   sub('Two hours together')
-  const options=list()
+  const options=list('sleeves')
+  const covers=['Walk','Study','Cook','Music','Arcade','Market']
   const blocked=s.slots>=slots(s)?'No slots left':time(s)>1200?'Too late today':null
   const activity=(type,where,label,fn,reason='')=>{
     const issue=blocked||reason
-    button(options,label,issue?null:()=>{if(enough(120))fn()},issue||where)
+    const sleeve=button(options,label,issue?null:()=>{if(enough(120))fn()},issue||where,'sleeve')
+    sleeve.style.setProperty('--cover',covers.indexOf(type)*20+'%')
   }
   function finish(what,text,mood=what==='Music'?'quiet':'warm'){
+    if(what==='Cook'&&!G.helps(s,'Hatim')){if(f.meals)f.meals--;else s.cash-=10}
     if(s.at!=='home'&&s.at!=='sophia'&&what==='Walk')remember(s,'a walk by '+pName())
-    event(s,'Sophia',text,mood);G.date(s,what,text);done()
+    event(s,'Sophia',text,mood,pictureFor(s,what));G.date(s,what,text);done()
   }
   function pName(){return site(s.at)?.name||'the station'}
   const choices=(what,question,items)=>scene(s,'Sophia',question,items.map(([label,text,mood])=>[label,()=>finish(what,text,mood)]))
@@ -583,12 +629,11 @@ function sophia(){
     })
   })
   if(id==='sophia'){
-    activity('Cook',f.meals?'Free meal':'¥10','Cook supper',()=>{
-      if(f.meals)f.meals--;else s.cash-=10
+    activity('Cook',G.helps(s,'Hatim')?'Hatim’s groceries':f.meals?'Free meal':'¥10','Cook supper',()=>{
       choices('Cook','What do you want in the rice balls?',[
         ['Salted plum.','I was hoping you’d say that. I still make them too big.'],
         ['Whatever we can find.','Half a cucumber and a whole tin of tuna. Don’t tell the cat.','teasing']])
-    },!f.meals&&s.cash<10?'Need ¥10':'')
+    },!f.meals&&!G.helps(s,'Hatim')&&s.cash<10?'Need ¥10':'')
     activity('Music','Record shop','Play a record',()=>choices('Music','Side A or side B?',[
       ['A. Our favorite song.','That little skip is where your sleeve caught the needle. I’d miss it if we ever got a clean copy.'],
       ['B. Something new.','We’ll need a song for the next place too.','hopeful']]))
@@ -620,11 +665,12 @@ function chat(who,confession=false){
       const reply=await dialogue(who,confession?'confession':'chat',text,result)
       if(!submit.isConnected)return
       if(confession){
-        G.confess(s,text)
+        G.confess(s,text);s.flags.confessDay=day(s)
         const here={roof:'Up here the city looks small enough to keep.',station:'We’ve missed another train.',school:'I kept the notes you passed me.',home:'I know the shape of this window by heart.',childhood:'I don’t think I could have come back here alone.',plaza:'You have sugar on your sleeve.',sophia:'The cat knew before I did.'}[s.at]
         const answer={together:'I’ve been saving you a place beside me. Take my hand on the way home.',unsure:'Can I carry those words for a little while before I give you mine?','not ready':'I need the friend who sat with me in the dark. That’s all I can hold right now.'}[result]
         event(s,who,reply||here+' '+(bad(s)?'If I lose this moment, tell me again. ':'')+answer,
           {together:'shy',unsure:'worried','not ready':'hurt'}[result])
+        advance(s,30)
       }else{
         const p=s.people[who]
         p.lines=(p.lines||0)+1
@@ -648,7 +694,7 @@ function reckoning(){
     save()
     const end=stay=>{
       s.cure=stay?'darkStay':'darkLeave';s.phase='play'
-      log(s,'After the shooting · '+s.cure)
+      log(s,'After the shooting · '+G.results[s.cure])
       event(s,'Sophia',stay?'We’ll start with two rooms. I get the keys to both. And tomorrow we go looking for Ayman.':'I need to leave alone. Please don’t follow me to the platform.',stay?'quiet':'hurt')
       done()
     }
@@ -668,13 +714,7 @@ function finalChoice(){
 async function end(place){
   s.ending=G.outcome(s,place);s.phase='ended';s.endingPlace=place
   const loss=s.cure==='lost',dark=s.cure.startsWith('dark')
-  const together=place==='home'
-  const fallback=loss?'On the last night I hear three taps against the glass. She stands where she always did. “You came back.”':
-    s.cure==='darkLeave'?'The doors close. She finds a seat facing the direction of travel. I stay on the platform until even the red lights are gone.':
-    s.flags.trio?'Niama turns the key. Sophia carries the cat inside. On the hook by the door, three raincoats drip into the same little pool.':
-    s.flags.niamaLove&&s.cure==='chip'?(together?'Niama puts two bowls on our new table. There’s a knock at the door. Sophia has brought the first record for our collection.':'Niama slips her hand into mine. Sophia waves at us from across the aisle, a crate of records balanced on her knees.'):
-    together?'The first night in the new home, Sophia taps three times on the kitchen window. This time I’m already on the other side.':
-    'The train curves past the empty lots. She points at a window in our reflection. “That one was yours.”'
+  const fallback=endingFor(s,place).text
   s.epilogue=fallback
   if(dark)s.postscript='After the credits · A hospital calls from Osaka. Ayman is alive. He wants you to bring his gloves.'
   save()
@@ -686,14 +726,13 @@ async function end(place){
   save();creditsScene()
 }
 function creditsScene(){
-  modal(s.ending,null,'finale '+s.endingPlace)
-  sub(s.endingPlace==='train'?'Kirisame station':'The new home')
-  para(s.epilogue)
-  if(s.cure==='chip')para('She remembers '+(s.saved.join(', ')||'only the sound of her own voice')+'. Everything else is a question.')
-  if(s.cure==='kiss')para('In the desk drawer, a second diagram. At its center, your own name.')
-  line('Days together',String(new Set(s.dates.map(a=>a.day)).size))
-  line('Flawless sessions',String(s.perfect))
-  button(list(),'End credits',()=>{
+  const speech=finale(s,s.ending,endingFor(s,s.endingPlace))
+  para(s.epilogue,speech)
+  if(s.cure==='chip')para('She remembers '+(s.saved.join(', ')||'only the sound of her own voice')+'. Everything else is a question.',speech)
+  if(s.cure==='kiss')para('In the desk drawer, a second diagram. At its center, your own name.',speech)
+  line('Days together',String(new Set(s.dates.map(a=>a.day)).size),speech)
+  line('Flawless sessions',String(s.perfect),speech)
+  button(list('actions',speech),'End credits',()=>{
     modal('Context.exe')
     para('A game by Ahmed Khalil Daoudi')
     para('Music · Dofus 2.0 menu theme')

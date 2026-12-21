@@ -123,3 +123,26 @@ test('the moment, outcome, time and the speaker’s own words guide their face',
   assert.equal(catMoment(s)[0],'hurt')
   assert.equal(reflection(s)[0],'hurt')
 })
+
+test('every portrait sheet has a cutout for the two-person dialogue',async()=>{
+  const {existsSync}=await import('node:fs')
+  const {listenerMood}=await import('../src/expressions.js')
+  for(const who of ['Sophia','Niama','cat','You','kid'])for(const mood of [...moods,'smile']){
+    const s={look:{hair:0,skin:'#e2ac89'},flags:{},people:{},minutes:480}
+    const {sheet}=frameFor(s,who,mood)
+    assert.ok(existsSync(new URL('../art/cut/'+sheet+'.webp',import.meta.url)),sheet)
+    assert.ok(moods.includes(listenerMood(mood)))
+  }
+})
+
+test('activity pictures match the hour and what Sophia is wearing',async()=>{
+  const {pictureFor}=await import('../src/expressions.js')
+  const {existsSync}=await import('node:fs')
+  const at=(hour,changed)=>({minutes:9*1440+hour*60,flags:{changed}})
+  assert.equal(pictureFor(at(20),'Walk'),'walk')
+  assert.equal(pictureFor(at(12),'Walk'),undefined)
+  assert.equal(pictureFor(at(12),'Music'),'music')
+  assert.equal(pictureFor(at(20,10),'Music'),undefined)
+  assert.equal(pictureFor(at(20),'Study'),undefined)
+  for(const name of ['walk','music'])assert.ok(existsSync(new URL('../art/scene-'+name+'.webp',import.meta.url)))
+})

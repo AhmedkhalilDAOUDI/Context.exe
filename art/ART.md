@@ -201,6 +201,18 @@ ROW 3: All four distinctly skeptical and unconvinced, side-eye, brow cocked, mou
 ROW 4: All four hope and wonder, gazing upward in three quarter profile toward a break in the clouds, golden light shining across open eyes, lips parted in awed longing, wind moving through hair and clothes.
 Exactly FOUR rows, FOUR columns, no margins.
 
+## scene-walk.webp and scene-music.webp
+
+Reference sheets: the Sophia panel of neighbors. Made with FLUX.2 Klein 4B.
+
+Widescreen 16:9 scene illustration. The same adult woman, 25, from the reference image: same face, warm tan skin, tired dark eyes, very long wavy black hair with parted bangs, oversized charcoal cable-knit sweater. Same 1990s hand-drawn anime cel style, bold ink outlines, warm amber rim light, muted indigo and burgundy shadows, film grain.
+WALK: Rainy night at a Japanese railway crossing. She holds one simple red umbrella upright and looks back over her shoulder at the viewer with a small smile while a commuter train with lit windows passes behind her, lamps reflected on wet pavement.
+MUSIC: Inside a cozy wooden record shop at night with shelves of vinyl. She sits on the floor against a shelf beside a spinning turntable, eyes closed, wearing large headphones, peaceful, a small black cat asleep on her lap. Pink neon glow.
+
+## cut/ and sleeves.webp
+
+`cut/` holds the portrait sheets for the two-person dialogue and the endings, on the same grids. The backgrounds are removed and each portrait is reduced to 176 pixels square, 56 colors per sheet, with ordered dithering and a one-pixel dark outline. `sleeves.webp` is six crops of the paintings above, used as record covers.
+
 ## Production notes for the rooms and cast
 
 The ten `rooms-*.png` sheets each stack two widescreen paintings. The room map in `src/city.js` selects the panel for each floor and the river scene. The palette follows `block.png`, with indigo shadows, warm wood and lamps, and muted signs. The market uses `lanterns.png`.
