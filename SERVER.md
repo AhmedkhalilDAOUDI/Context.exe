@@ -12,6 +12,6 @@ The game supplies the outcome. The server returns only display text. Missing cre
 
 ## Limits and verification
 
-This server is intended for a single player on the same computer. It binds to loopback and checks browser origins. It caps request bodies at 64 KiB and allows 24 live calls per minute across the process. Local pattern checks catch common English abuse and attempts to redirect the model. They can miss obfuscation and other languages, or reject harmless phrases. The client holds the story record, which can be edited locally. Public hosting would need separate authentication, cost controls, moderation and privacy review.
+This server is intended for a single player on the same computer. It binds to loopback and checks browser origins. It caps request bodies at 64 KiB and allows 24 live calls per minute across the process. Local pattern checks catch common English abuse and attempts to redirect the model. They can miss obfuscation and other languages, or reject harmless phrases. The client holds the story record, which can be edited locally. Public hosting would need separate authentication, cost controls, moderation and privacy review. The [hosted copy](https://context-exe.vercel.app) therefore runs `api/[path].js`, which keeps the name and text checks and leaves live dialogue off.
 
 Run `node --test tests/server.test.js` to test screening, the offline path, model routing, response handling, static file access and MP3 range requests using temporary loopback ports. Tests use a stubbed provider and no API credentials.
